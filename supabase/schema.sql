@@ -1,33 +1,33 @@
--- Juego de Bolsa. Run once in the Supabase SQL editor of this project.
+-- Juego de Bolsa. Run in the Supabase SQL editor of this project. Safe to run again: it skips what already exists.
 --
 -- RLS is enabled with no policies on every table, so the anon key has no access.
 -- The app reaches these tables only from API routes, with the service role key.
 
-create table advisors (
+create table if not exists advisors (
   id bigint generated always as identity primary key,
   name text not null unique check (length(trim(name)) > 0),
   created_at timestamptz not null default now()
 );
 
-create table players (
+create table if not exists players (
   id bigint generated always as identity primary key,
   advisor_id bigint not null references advisors (id) on delete cascade,
   name text not null check (length(trim(name)) > 0),
   created_at timestamptz not null default now()
 );
 
-create index players_advisor_idx on players (advisor_id);
+create index if not exists players_advisor_idx on players (advisor_id);
 
-create table rounds (
+create table if not exists rounds (
   number smallint primary key check (number between 1 and 5),
   status text not null default 'pending' check (status in ('pending', 'open', 'closed')),
   opened_at timestamptz,
   closed_at timestamptz
 );
 
-insert into rounds (number) select generate_series(1, 5);
+insert into rounds (number) select generate_series(1, 5) on conflict (number) do nothing;
 
-create table news (
+create table if not exists news (
   id bigint generated always as identity primary key,
   round_number smallint not null references rounds (number),
   ticker text not null check (ticker = upper(trim(ticker)) and length(ticker) between 1 and 10),
@@ -37,10 +37,10 @@ create table news (
   created_at timestamptz not null default now()
 );
 
-create index news_round_idx on news (round_number);
+create index if not exists news_round_idx on news (round_number);
 
 -- Percentage each asset moved when the admin closed a round. SH is not stored: it mirrors SPY.
-create table price_moves (
+create table if not exists price_moves (
   round_number smallint not null references rounds (number),
   ticker text not null,
   pct numeric(9, 4) not null check (pct > -100),
@@ -48,7 +48,7 @@ create table price_moves (
 );
 
 -- One decision per person, round and asset.
-create table decisions (
+create table if not exists decisions (
   id bigint generated always as identity primary key,
   player_id bigint not null references players (id) on delete cascade,
   round_number smallint not null references rounds (number),
@@ -65,3 +65,9 @@ alter table rounds enable row level security;
 alter table news enable row level security;
 alter table price_moves enable row level security;
 alter table decisions enable row level security;
+
+-- Newer Supabase projects do not grant the API roles access to new tables. Only the service role
+-- (server-side API routes) gets access; anon and authenticated get none.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table advisors, players, rounds, news, price_moves, decisions to service_role;
+grant usage, select on all sequences in schema public to service_role;

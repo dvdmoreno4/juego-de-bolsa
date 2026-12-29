@@ -16,9 +16,10 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       <div className="sticky top-0 z-50">
-        <header className="border-b border-border h-16 flex items-center gap-4 px-4 sm:px-8 glass">
-          <Image src={logo} alt="Emporium Quality Funds" priority className="h-11 w-auto shrink-0" />
-          <h1 className="text-lg font-semibold tracking-tight truncate">Juego de Bolsa</h1>
+        <header className="border-b h-16 flex items-center gap-4 px-4 sm:px-8 glass-dark">
+          <Image src={logo} alt="SynerGy" priority className="h-8 w-auto shrink-0" />
+          <span className="h-6 w-px bg-sky/40" aria-hidden />
+          <h1 className="text-lg font-semibold tracking-tight truncate text-white">Juego de Bolsa</h1>
         </header>
         <nav className="flex gap-1 border-b border-border px-4 sm:px-8 glass" aria-label="Secciones">
           {TABS.map((tab) => (

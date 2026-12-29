@@ -1,0 +1,1 @@
+-- Juego de Bolsa: esquema de Supabase. Ejecutar en el SQL editor.

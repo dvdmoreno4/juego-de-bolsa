@@ -253,32 +253,46 @@ function PriceRow({ ticker, game, reload }: { ticker: string; game: GameView; re
     setBusy(false);
   }
 
+  const missing = asset?.startPrice == null;
+
   return (
-    <li className="py-2">
-      <form onSubmit={save} className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="w-16 font-mono font-semibold text-primary">{ticker}</span>
-        <span className="min-w-40 flex-1 text-ink/70">{asset?.name ?? ticker}</span>
-        <span className={asset?.startPrice == null ? 'text-danger' : 'tabular-nums'}>
-          {asset?.startPrice == null ? 'Sin precio' : `Compra ${money(asset.startPrice)}`}
-          {asset?.price != null && asset.price !== asset.startPrice && <span className="text-ink/50"> · ahora {money(asset.price)}</span>}
-        </span>
-        <input
-          className={`${inputClass} w-32`}
-          type="number"
-          min="0.01"
-          step="0.01"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Nuevo precio"
-          aria-label={`Precio de compra de ${ticker}`}
-          required
-        />
-        <button type="submit" className={secondaryButton} disabled={busy}>
-          Guardar
-        </button>
+    <li className={`rounded-lg border bg-surface p-3 ${missing ? 'border-danger/40' : 'border-border'}`}>
+      <form onSubmit={save} className="space-y-2">
+        <div>
+          <p className="font-mono text-sm font-semibold text-primary">{ticker}</p>
+          <p className="truncate text-xs text-ink/60" title={asset?.name ?? ticker}>
+            {asset?.name ?? ticker}
+          </p>
+        </div>
+        <p className="text-sm tabular-nums">
+          {missing ? (
+            <span className="font-medium text-danger">Sin precio</span>
+          ) : (
+            <>
+              <span className="font-semibold">{money(asset.startPrice!)}</span>
+              {asset.price != null && asset.price !== asset.startPrice && <span className="block text-xs text-ink/50">ahora {money(asset.price)}</span>}
+            </>
+          )}
+        </p>
+        <div className="flex gap-1.5">
+          <input
+            className={`${inputClass} min-w-0 px-2 py-1.5`}
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="Precio"
+            aria-label={`Precio de compra de ${ticker}`}
+            required
+          />
+          <button type="submit" className={`${secondaryButton} px-2 py-1.5 text-xs`} disabled={busy}>
+            {busy ? '...' : 'Guardar'}
+          </button>
+        </div>
+        {error && <p className="text-xs text-danger">{error}</p>}
       </form>
-      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
     </li>
   );
 }
@@ -292,7 +306,7 @@ function PricesPanel({ game, reload }: { game: GameView; reload: () => Promise<v
         Precio inicial de cada activo en el juego. SPY, GLD y SH se necesitan antes de abrir la ronda 1. Las ganancias y pérdidas salen del % que pones al cerrar cada
         ronda, así que cambiar un precio solo cambia los dólares que se muestran.
       </p>
-      <ul className="divide-y divide-border/60">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {[...new Set(tickers)].map((ticker) => (
           <PriceRow key={ticker} ticker={ticker} game={game} reload={reload} />
         ))}

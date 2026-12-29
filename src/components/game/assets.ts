@@ -1,8 +1,11 @@
-import { FIXED_ASSETS, type News } from '../../lib/game';
+import type { GameView } from '../../lib/types';
+import { money } from '../ui';
 
-/** Display name of a ticker: the company from its news, or the fixed ETF name. */
-export function assetName(ticker: string, news: News[]): string {
-  const fixed = FIXED_ASSETS.find((a) => a.ticker === ticker);
-  if (fixed) return fixed.name;
-  return news.find((n) => n.ticker === ticker)?.company ?? ticker;
+/** Display name of a ticker: the fixed ETF name, the company from its news, or Yahoo's name. */
+export const assetName = (ticker: string, game: GameView) => game.assets[ticker]?.name ?? ticker;
+
+/** Game price in dollars, or '' while the asset's round has not opened (no Yahoo price yet). */
+export function assetPrice(ticker: string, game: GameView): string {
+  const price = game.assets[ticker]?.price;
+  return price == null ? '' : money(price);
 }

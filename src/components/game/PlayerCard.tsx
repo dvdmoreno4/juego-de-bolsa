@@ -1,27 +1,27 @@
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { cn } from '../../lib/cn';
-import { ACTION_LABELS, INITIAL_CASH, tradableTickers, type Action, type News, type Round } from '../../lib/game';
-import type { PlayerView } from '../../lib/types';
+import { ACTION_LABELS, INITIAL_CASH, tradableTickers, type Action, type Round } from '../../lib/game';
+import type { GameView, PlayerView } from '../../lib/types';
 import { mutate } from '../../lib/useGame';
 import { Alert, Empty, Field, inputClass, linkButton, money, primaryButton, SignedMoney, SignedPercent, Table, Td, Th } from '../ui';
-import { assetName } from './assets';
+import { assetName, assetPrice } from './assets';
 
 const SIDE_LABEL = { long: 'Compra', short: 'Venta en corto' } as const;
 
 function DecisionForm({
   player,
   round,
-  news,
+  game,
   reload,
 }: {
   player: PlayerView;
   round: Round;
-  news: News[];
+  game: GameView;
   reload: () => Promise<void>;
 }) {
   const decided = new Set(player.decisions.filter((d) => d.round_number === round.number).map((d) => d.ticker));
-  const tickers = tradableTickers(news, round.number).filter((t) => !decided.has(t));
+  const tickers = tradableTickers(game.news, round.number).filter((t) => !decided.has(t));
   const [ticker, setTicker] = useState('');
   const [action, setAction] = useState<Action>('buy');
   const [amount, setAmount] = useState('');
@@ -56,7 +56,7 @@ function DecisionForm({
           <select className={inputClass} value={selected} onChange={(e) => setTicker(e.target.value)}>
             {tickers.map((t) => (
               <option key={t} value={t}>
-                {t} · {assetName(t, news)}
+                {t} · {assetName(t, game)}{assetPrice(t, game) && ` · ${assetPrice(t, game)}`}
               </option>
             ))}
           </select>
@@ -103,12 +103,12 @@ function DecisionForm({
 export function PlayerCard({
   player,
   round,
-  news,
+  game,
   reload,
 }: {
   player: PlayerView;
   round: Round | null;
-  news: News[];
+  game: GameView;
   reload: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -184,7 +184,7 @@ export function PlayerCard({
                   ))}
                 </ul>
               )}
-              <DecisionForm player={player} round={round} news={news} reload={reload} />
+              <DecisionForm player={player} round={round} game={game} reload={reload} />
             </section>
           ) : (
             <Empty>No hay una ronda abierta. Las decisiones se registran cuando el administrador abre una ronda.</Empty>
@@ -198,6 +198,7 @@ export function PlayerCard({
                   <>
                     <Th>Activo</Th>
                     <Th>Tipo</Th>
+                    <Th right>Precio</Th>
                     <Th right>Invertido</Th>
                     <Th right>Valor actual</Th>
                     <Th right>Rendimiento</Th>
@@ -208,6 +209,7 @@ export function PlayerCard({
                   <tr key={p.ticker}>
                     <Td className="font-mono font-semibold">{p.ticker}</Td>
                     <Td>{SIDE_LABEL[p.side]}</Td>
+                    <Td right>{assetPrice(p.ticker, game) || '-'}</Td>
                     <Td right>{money(p.cost)}</Td>
                     <Td right>{money(p.value)}</Td>
                     <Td right>

@@ -19,7 +19,9 @@ Pruebas del motor del juego: `npm test`.
 - Se pueden operar las empresas de las noticias de la ronda y de rondas anteriores, más los comodines SPY, GLD y SH (inverso del SPY).
 - Vender sin tener acciones abre una venta en corto: gana si el precio baja. El monto se aparta del efectivo como garantía.
 - Vender una compra (o comprar de vuelta una venta en corto) cierra toda la posición y congela su rendimiento.
-- Al cerrar la ronda, el administrador escribe cuánto se movió cada activo en %. SH se mueve al contrario de SPY.
+- El administrador busca la empresa de cada noticia en Yahoo Finance: el ticker, el nombre y el precio actual vienen de ahí.
+- Al abrir una ronda se guarda el precio real de Yahoo de sus activos (y de SPY, GLD y SH en la ronda 1) como precio inicial.
+- Al cerrar la ronda, el administrador escribe cuánto se movió cada activo en %. El precio en el juego es el precio inicial con esos movimientos. SH se mueve al contrario de SPY.
 - Las decisiones de una ronda se ejecutan al precio que dejó la ronda anterior. El motor está en `src/lib/game.ts`.
 
 ## Acceso

@@ -3,7 +3,7 @@ import { api, errorMessage } from '../../lib/apiClient';
 import { FIXED_ASSETS } from '../../lib/game';
 import type { GameView } from '../../lib/types';
 import { mutate } from '../../lib/useGame';
-import { Alert, Card, Empty, Field, inputClass, RoundBadge, secondaryButton } from '../ui';
+import { Alert, Card, Empty, Field, inputClass, money, RoundBadge, secondaryButton, SignedPercent, Table, Td, Th } from '../ui';
 import { NewsList } from './NewsList';
 import { PlayerCard } from './PlayerCard';
 
@@ -35,6 +35,42 @@ function NameForm({ label, placeholder, button, onSubmit }: { label: string; pla
       </div>
       {error && <Alert>{error}</Alert>}
     </form>
+  );
+}
+
+/** Assets with a Yahoo start price: start price, game price now and change so far. */
+function PricesCard({ game }: { game: GameView }) {
+  const rows = Object.entries(game.assets).filter(([, a]) => a.startPrice !== null);
+  if (!rows.length) return null;
+  return (
+    <Card title="Precios">
+      <Table
+        head={
+          <>
+            <Th>Activo</Th>
+            <Th>Nombre</Th>
+            <Th right>Precio inicial (Yahoo)</Th>
+            <Th right>Precio en el juego</Th>
+            <Th right>Cambio</Th>
+          </>
+        }
+      >
+        {rows.map(([ticker, a]) => (
+          <tr key={ticker}>
+            <Td className="font-mono font-semibold">{ticker}</Td>
+            <Td className="text-ink/70">{a.name}</Td>
+            <Td right>{money(a.startPrice!)}</Td>
+            <Td right className="font-semibold">
+              {money(a.price!)}
+            </Td>
+            <Td right>
+              <SignedPercent value={a.changePct} />
+            </Td>
+          </tr>
+        ))}
+      </Table>
+      <p className="text-xs text-ink/50">El precio inicial es el de Yahoo Finance al abrir la ronda en que el activo entró al juego. Después se mueve con el % que pone el administrador al cerrar cada ronda.</p>
+    </Card>
   );
 }
 
@@ -79,7 +115,7 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
 
       <Card title={round ? `Ronda ${round.number}: noticias` : 'Noticias'}>
         {round ? (
-          <NewsList news={roundNews} moves={game.moves} />
+          <NewsList news={roundNews} game={game} />
         ) : (
           <Empty>{game.rounds.every((r) => r.status === 'closed') ? 'El juego terminó. Revisa el Ranking.' : 'Esperando a que el administrador abra la siguiente ronda.'}</Empty>
         )}
@@ -87,6 +123,8 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
           Comodines en todas las rondas: {FIXED_ASSETS.map((a) => `${a.ticker} (${a.name})`).join(', ')}.
         </p>
       </Card>
+
+      <PricesCard game={game} />
 
       <Card title="Asesor">
         <div className="grid gap-4 md:grid-cols-2">
@@ -115,7 +153,7 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
           {players.length ? (
             <ul className="space-y-2">
               {players.map((player) => (
-                <PlayerCard key={player.id} player={player} round={round} news={game.news} reload={reload} />
+                <PlayerCard key={player.id} player={player} round={round} game={game} reload={reload} />
               ))}
             </ul>
           ) : (
@@ -126,7 +164,7 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
 
       {pastNews.length > 0 && (
         <Card title="Noticias de rondas anteriores">
-          <NewsList news={pastNews} moves={game.moves} />
+          <NewsList news={pastNews} game={game} />
         </Card>
       )}
     </div>

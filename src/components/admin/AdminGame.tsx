@@ -1,40 +1,164 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, errorMessage } from '../../lib/apiClient';
 import { INVERSE_TICKER, NEWS_PER_ROUND, tickersToPrice, type Round } from '../../lib/game';
 import type { GameView } from '../../lib/types';
 import { mutate, useGame } from '../../lib/useGame';
-import { assetName } from '../game/assets';
+import { assetName, assetPrice } from '../game/assets';
 import { NewsList } from '../game/NewsList';
-import { Alert, Card, dangerButton, Empty, Field, inputClass, primaryButton, RoundBadge, secondaryButton, SignedPercent } from '../ui';
+import {
+  Alert,
+  Card,
+  dangerButton,
+  Empty,
+  Field,
+  inputClass,
+  linkButton,
+  money,
+  primaryButton,
+  RoundBadge,
+  secondaryButton,
+  SignedPercent,
+} from '../ui';
 
 const ADMIN_PATH = '/api/admin/game';
 
+type SearchResult = { symbol: string; name: string; exchange: string | null; type: string };
+type Quote = { symbol: string; name: string; price: number; currency: string | null };
+
+/** Yahoo Finance company search. Picking a result fills ticker, name and current price. */
+function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote: Quote | null) => void }) {
+  const [term, setTerm] = useState('');
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const query = term.trim();
+    if (!query || value) {
+      setResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const { results } = await api<{ results: SearchResult[] }>(`/api/market/search?q=${encodeURIComponent(query)}`);
+        setResults(results);
+        setError(results.length ? '' : 'Yahoo Finance no encontró resultados');
+      } catch (e) {
+        setError(errorMessage(e));
+      } finally {
+        setSearching(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [term, value]);
+
+  async function pick(symbol: string) {
+    setError('');
+    try {
+      const { quote } = await api<{ quote: Quote }>(`/api/market/quote?symbol=${encodeURIComponent(symbol)}`);
+      onPick(quote);
+      setResults([]);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  if (value) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky bg-surface px-3 py-2">
+        <div className="text-sm">
+          <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono font-semibold text-primary">{value.symbol}</span>{' '}
+          <span className="font-medium">{value.name}</span>{' '}
+          <span className="tabular-nums text-ink/70">
+            · {money(value.price)} {value.currency && value.currency !== 'USD' ? value.currency : ''}
+          </span>
+        </div>
+        <button type="button" className={linkButton} onClick={() => onPick(null)}>
+          Cambiar
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative space-y-1">
+      <input
+        className={inputClass}
+        value={term}
+        onChange={(e) => setTerm(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (results[0]) void pick(results[0].symbol);
+            else if (term.trim()) void pick(term.trim());
+          }
+        }}
+        placeholder="Busca por nombre o ticker: Apple, AAPL..."
+        autoComplete="off"
+      />
+      {searching && <p className="text-xs text-ink/50">Buscando en Yahoo Finance...</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
+      {results.length > 0 && (
+        <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-border bg-surface shadow-lg">
+          {results.map((r) => (
+            <li key={r.symbol}>
+              <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-accent-soft" onClick={() => pick(r.symbol)}>
+                <span className="w-20 shrink-0 font-mono font-semibold text-primary">{r.symbol}</span>
+                <span className="flex-1 truncate">{r.name}</span>
+                <span className="shrink-0 text-xs text-ink/50">
+                  {r.type === 'ETF' ? 'ETF · ' : ''}
+                  {r.exchange}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function NewsForm({ round, reload }: { round: number; reload: () => Promise<void> }) {
-  const empty = { ticker: '', company: '', title: '', body: '' };
+  const empty = { company: '', title: '', body: '' };
   const [form, setForm] = useState(empty);
+  const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  function pickCompany(next: Quote | null) {
+    setQuote(next);
+    setForm((f) => ({ ...f, company: next?.name ?? '' }));
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!quote) {
+      setError('Elige la empresa en el buscador de Yahoo Finance');
+      return;
+    }
     setBusy(true);
-    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ...form });
+    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ticker: quote.symbol, ...form });
     setError(message);
-    if (!message) setForm(empty);
+    if (!message) {
+      setForm(empty);
+      setQuote(null);
+    }
     setBusy(false);
   }
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-dashed border-sky bg-accent-soft/40 p-4">
       <p className="text-xs font-semibold uppercase tracking-wider text-primary">Nueva noticia</p>
-      <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-        <Field label="Ticker">
-          <input className={inputClass} value={form.ticker} onChange={set('ticker')} placeholder="AAPL" maxLength={10} required />
+      <Field label="Empresa (Yahoo Finance)">
+        <CompanyPicker value={quote} onPick={pickCompany} />
+      </Field>
+      {quote && (
+        <Field label="Nombre a mostrar">
+          <input className={inputClass} value={form.company} onChange={set('company')} maxLength={120} required />
         </Field>
-        <Field label="Empresa o evento">
-          <input className={inputClass} value={form.company} onChange={set('company')} placeholder="Apple Inc." maxLength={120} required />
-        </Field>
-      </div>
+      )}
       <Field label="Titular">
         <input className={inputClass} value={form.title} onChange={set('title')} maxLength={200} required />
       </Field>
@@ -70,7 +194,7 @@ function CloseForm({ round, game, reload }: { round: Round; game: GameView; relo
       <p className="text-xs font-semibold uppercase tracking-wider text-primary">Cerrar ronda: movimiento de cada activo (%)</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {tickers.map((ticker) => (
-          <Field key={ticker} label={`${ticker} · ${assetName(ticker, game.news)}`}>
+          <Field key={ticker} label={`${ticker} · ${assetName(ticker, game)}${assetPrice(ticker, game) ? ` · ${assetPrice(ticker, game)}` : ''}`}>
             <input
               className={inputClass}
               type="number"
@@ -134,7 +258,7 @@ function RoundPanel({ round, game, reload }: { round: Round; game: GameView; rel
       }
     >
       {news.length ? (
-        <NewsList news={news} moves={game.moves} onDelete={round.status === 'pending' ? removeNews : undefined} />
+        <NewsList news={news} game={game} onDelete={round.status === 'pending' ? removeNews : undefined} />
       ) : (
         <Empty>Sin noticias todavía.</Empty>
       )}

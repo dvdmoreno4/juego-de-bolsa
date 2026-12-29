@@ -59,15 +59,26 @@ create table if not exists decisions (
   unique (player_id, round_number, ticker)
 );
 
+-- Real Yahoo Finance price of each asset when it entered the game (taken when its round opens).
+-- Game prices in dollars = start_price x the admin's % moves. Cleared by "Reiniciar juego".
+create table if not exists asset_prices (
+  ticker text primary key,
+  name text not null,
+  start_price numeric(14, 4) not null check (start_price > 0),
+  currency text,
+  fetched_at timestamptz not null default now()
+);
+
 alter table advisors enable row level security;
 alter table players enable row level security;
 alter table rounds enable row level security;
 alter table news enable row level security;
 alter table price_moves enable row level security;
 alter table decisions enable row level security;
+alter table asset_prices enable row level security;
 
 -- Newer Supabase projects do not grant the API roles access to new tables. Only the service role
 -- (server-side API routes) gets access; anon and authenticated get none.
 grant usage on schema public to service_role;
-grant select, insert, update, delete on table advisors, players, rounds, news, price_moves, decisions to service_role;
+grant select, insert, update, delete on table advisors, players, rounds, news, price_moves, decisions, asset_prices to service_role;
 grant usage, select on all sequences in schema public to service_role;

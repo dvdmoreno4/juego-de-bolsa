@@ -1,0 +1,217 @@
+import { useState, type FormEvent } from 'react';
+import { INVERSE_TICKER, NEWS_PER_ROUND, tickersToPrice, type Round } from '../../lib/game';
+import type { GameView } from '../../lib/types';
+import { mutate, useGame } from '../../lib/useGame';
+import { assetName } from '../game/assets';
+import { NewsList } from '../game/NewsList';
+import { Alert, Card, dangerButton, Empty, Field, inputClass, primaryButton, RoundBadge, secondaryButton, SignedPercent } from '../ui';
+
+const ADMIN_PATH = '/api/admin/game';
+
+function NewsForm({ round, reload }: { round: number; reload: () => Promise<void> }) {
+  const empty = { ticker: '', company: '', title: '', body: '' };
+  const [form, setForm] = useState(empty);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (key: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ...form });
+    setError(message);
+    if (!message) setForm(empty);
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-xl border border-dashed border-sky bg-accent-soft/40 p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Nueva noticia</p>
+      <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+        <Field label="Ticker">
+          <input className={inputClass} value={form.ticker} onChange={set('ticker')} placeholder="AAPL" maxLength={10} required />
+        </Field>
+        <Field label="Empresa o evento">
+          <input className={inputClass} value={form.company} onChange={set('company')} placeholder="Apple Inc." maxLength={120} required />
+        </Field>
+      </div>
+      <Field label="Titular">
+        <input className={inputClass} value={form.title} onChange={set('title')} maxLength={200} required />
+      </Field>
+      <Field label="Detalle (opcional)">
+        <textarea className={inputClass} rows={3} value={form.body} onChange={set('body')} maxLength={2000} />
+      </Field>
+      {error && <Alert>{error}</Alert>}
+      <button type="submit" className={primaryButton} disabled={busy}>
+        {busy ? 'Guardando...' : 'Agregar noticia'}
+      </button>
+    </form>
+  );
+}
+
+function CloseForm({ round, game, reload }: { round: Round; game: GameView; reload: () => Promise<void> }) {
+  const tickers = tickersToPrice(game.news, round.number);
+  const [moves, setMoves] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!window.confirm(`¿Cerrar la ronda ${round.number}? Se aplican los movimientos y ya no se podrán registrar decisiones en ella.`)) return;
+    setBusy(true);
+    setError(await mutate(reload, `/api/admin/rounds/${round.number}`, 'POST', { action: 'close', moves }));
+    setBusy(false);
+  }
+
+  const spy = Number(moves.SPY);
+
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-bg p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Cerrar ronda: movimiento de cada activo (%)</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {tickers.map((ticker) => (
+          <Field key={ticker} label={`${ticker} · ${assetName(ticker, game.news)}`}>
+            <input
+              className={inputClass}
+              type="number"
+              step="0.01"
+              min="-99.99"
+              inputMode="decimal"
+              placeholder="ej. 5 o -3.5"
+              value={moves[ticker] ?? ''}
+              onChange={(e) => setMoves((m) => ({ ...m, [ticker]: e.target.value }))}
+              required
+            />
+          </Field>
+        ))}
+      </div>
+      <p className="text-xs text-ink/60">
+        {INVERSE_TICKER} se mueve al contrario de SPY
+        {moves.SPY !== undefined && moves.SPY !== '' && Number.isFinite(spy) ? (
+          <>
+            : <SignedPercent value={-spy} />
+          </>
+        ) : (
+          '.'
+        )}{' '}
+        Las empresas de rondas anteriores siguen moviéndose: pon 0 si no cambian.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      <button type="submit" className={primaryButton} disabled={busy}>
+        {busy ? 'Cerrando...' : `Cerrar ronda ${round.number}`}
+      </button>
+    </form>
+  );
+}
+
+function RoundPanel({ round, game, reload }: { round: Round; game: GameView; reload: () => Promise<void> }) {
+  const news = game.news.filter((n) => n.round_number === round.number);
+  const [error, setError] = useState('');
+  const previousClosed = round.number === 1 || game.rounds.find((r) => r.number === round.number - 1)?.status === 'closed';
+  const canOpen = round.status === 'pending' && previousClosed && news.length === NEWS_PER_ROUND && !game.rounds.some((r) => r.status === 'open');
+  const decisions = game.players.reduce((sum, p) => sum + p.decisions.filter((d) => d.round_number === round.number).length, 0);
+
+  async function open() {
+    if (!window.confirm(`¿Abrir la ronda ${round.number}? Los asesores verán sus noticias.`)) return;
+    setError(await mutate(reload, `/api/admin/rounds/${round.number}`, 'POST', { action: 'open' }));
+  }
+
+  async function removeNews(id: number) {
+    setError(await mutate(reload, `/api/admin/news/${id}`, 'DELETE'));
+  }
+
+  return (
+    <Card
+      title={<RoundBadge number={round.number} status={round.status} />}
+      actions={
+        round.status === 'pending' ? (
+          <button type="button" className={primaryButton} onClick={open} disabled={!canOpen}>
+            Abrir ronda
+          </button>
+        ) : (
+          <span className="text-xs text-ink/60">{decisions} decisión(es) registradas</span>
+        )
+      }
+    >
+      {news.length ? (
+        <NewsList news={news} moves={game.moves} onDelete={round.status === 'pending' ? removeNews : undefined} />
+      ) : (
+        <Empty>Sin noticias todavía.</Empty>
+      )}
+      {round.status === 'pending' && news.length < NEWS_PER_ROUND && <NewsForm round={round.number} reload={reload} />}
+      {round.status === 'pending' && !canOpen && news.length === NEWS_PER_ROUND && (
+        <p className="text-xs text-ink/60">Se podrá abrir cuando la ronda anterior esté cerrada.</p>
+      )}
+      {round.status === 'open' && <CloseForm round={round} game={game} reload={reload} />}
+      {round.status === 'closed' && (
+        <p className="text-xs text-ink/60">
+          Movimientos:{' '}
+          {game.moves
+            .filter((m) => m.round_number === round.number)
+            .map((m) => (
+              <span key={m.ticker} className="mr-3">
+                <span className="font-mono">{m.ticker}</span> <SignedPercent value={m.pct} />
+              </span>
+            ))}
+        </p>
+      )}
+      {error && <Alert>{error}</Alert>}
+    </Card>
+  );
+}
+
+export function AdminGame() {
+  const { game, error, reload } = useGame(ADMIN_PATH);
+  const [actionError, setActionError] = useState('');
+
+  if (!game) return error ? <Alert>{error}</Alert> : <p className="text-sm text-ink/60">Cargando juego...</p>;
+
+  async function removeAdvisor(id: number, name: string) {
+    if (!window.confirm(`¿Borrar al asesor ${name}? Se borran también sus personas y sus decisiones.`)) return;
+    setActionError(await mutate(reload, `/api/advisors/${id}`, 'DELETE'));
+  }
+
+  async function reset() {
+    if (!window.confirm('¿Reiniciar el juego? Se borran todas las decisiones y movimientos, y las 5 rondas vuelven a pendiente. Asesores, personas y noticias se conservan.')) return;
+    setActionError(await mutate(reload, '/api/admin/reset', 'POST'));
+  }
+
+  return (
+    <div className="space-y-6">
+      {(error || actionError) && <Alert>{actionError || error}</Alert>}
+
+      <div className="space-y-4">
+        {game.rounds.map((round) => (
+          <RoundPanel key={round.number} round={round} game={game} reload={reload} />
+        ))}
+      </div>
+
+      <Card title={`Asesores (${game.advisors.length})`}>
+        {game.advisors.length ? (
+          <ul className="divide-y divide-border/60">
+            {game.advisors.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{a.name}</span>
+                  <span className="ml-2 text-ink/50">{game.players.filter((p) => p.advisor_id === a.id).length} persona(s)</span>
+                </span>
+                <button type="button" className={secondaryButton} onClick={() => removeAdvisor(a.id, a.name)}>
+                  Borrar
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Los asesores se registran desde la pestaña Juego.</Empty>
+        )}
+      </Card>
+
+      <Card title="Reiniciar juego">
+        <p className="text-sm text-ink/70">Borra todas las decisiones y movimientos de precio. Conserva asesores, personas y noticias.</p>
+        <button type="button" className={dangerButton} onClick={reset}>
+          Reiniciar juego
+        </button>
+      </Card>
+    </div>
+  );
+}

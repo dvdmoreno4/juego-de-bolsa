@@ -9,6 +9,19 @@ Next.js 15, React 19, Tailwind 4 y Supabase.
 3. Copiar `.env.example` a `.env.local` y completar las claves de Supabase, `ADMIN_PASSWORD` y `SESSION_SECRET`.
 4. `npm run dev`
 
+Pruebas del motor del juego: `npm test`.
+
+## Cómo se juega
+
+- Cada asesor registra su nombre y sus personas en la pestaña Juego. Cada persona empieza con 10,000 USD.
+- El juego tiene 5 rondas, cada una con 2 noticias que carga el administrador. Las noticias de una ronda solo se ven cuando el administrador la abre.
+- Con la ronda abierta, el asesor registra por cada persona una decisión por activo: Comprar, Vender, Mantener o No hacer nada, con el monto en dólares.
+- Se pueden operar las empresas de las noticias de la ronda y de rondas anteriores, más los comodines SPY, GLD y SH (inverso del SPY).
+- Vender sin tener acciones abre una venta en corto: gana si el precio baja. El monto se aparta del efectivo como garantía.
+- Vender una compra (o comprar de vuelta una venta en corto) cierra toda la posición y congela su rendimiento.
+- Al cerrar la ronda, el administrador escribe cuánto se movió cada activo en %. SH se mueve al contrario de SPY.
+- Las decisiones de una ronda se ejecutan al precio que dejó la ronda anterior. El motor está en `src/lib/game.ts`.
+
 ## Acceso
 
 - Asesores: entran sin contraseña a Juego y Ranking.

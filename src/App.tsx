@@ -2,7 +2,22 @@ import Image from 'next/image';
 import { useState } from 'react';
 import logo from '@/Logo.png';
 import { AdminTab } from './components/admin/AdminTab';
+import { JuegoTab } from './components/game/JuegoTab';
+import { RankingTab } from './components/game/RankingTab';
+import { Alert } from './components/ui';
 import { cn } from './lib/cn';
+import { useGame } from './lib/useGame';
+
+function AdvisorView({ tab }: { tab: 'juego' | 'ranking' }) {
+  const { game, error, reload } = useGame();
+  if (!game) return error ? <Alert>{error}</Alert> : <p className="text-sm text-ink/60">Cargando juego...</p>;
+  return (
+    <div className="space-y-4">
+      {error && <Alert>{error}</Alert>}
+      {tab === 'juego' ? <JuegoTab game={game} reload={reload} /> : <RankingTab game={game} />}
+    </div>
+  );
+}
 
 // Juego and Ranking are open to advisors (asesores) without a password. Administrador asks for one.
 const TABS = [
@@ -41,12 +56,8 @@ export default function App() {
           ))}
         </nav>
       </div>
-      <main className="flex-1 px-4 sm:px-8 py-8">
-        {activeTab === 'admin' ? (
-          <AdminTab />
-        ) : (
-          <p className="text-ink/60 text-sm">Sección {TABS.find((t) => t.key === activeTab)?.label}: pendiente.</p>
-        )}
+      <main className="flex-1 px-4 sm:px-8 py-8 mx-auto w-full max-w-6xl">
+        {activeTab === 'admin' ? <AdminTab /> : <AdvisorView tab={activeTab} />}
       </main>
     </div>
   );

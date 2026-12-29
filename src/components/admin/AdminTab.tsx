@@ -1,12 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../../lib/apiClient';
-
-const inputClass =
-  'w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
-const primaryButton =
-  'rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-accent transition-colors disabled:opacity-60';
-const secondaryButton =
-  'rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-accent-soft transition-colors';
+import { inputClass, primaryButton, secondaryButton } from '../ui';
+import { AdminGame } from './AdminGame';
 
 function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
   const [password, setPassword] = useState('');
@@ -80,7 +75,7 @@ export function AdminTab() {
           Cerrar sesión
         </button>
       </div>
-      <p className="text-sm text-ink/60">Herramientas de administración: pendiente.</p>
+      <AdminGame />
     </section>
   );
 }

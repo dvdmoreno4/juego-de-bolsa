@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../../lib/apiClient';
-import { FIXED_ASSETS, INVERSE_TICKER, MIN_NEWS_PER_ROUND, tickersToPrice, tradableTickers, type Round } from '../../lib/game';
+import { FIXED_ASSETS, INVERSE_TICKER, MIN_NEWS_PER_ROUND, tickersToPrice, tradableTickers, type News, type Round } from '../../lib/game';
 import type { GameView } from '../../lib/types';
 import { mutate, useGame } from '../../lib/useGame';
 import { assetName, assetPrice } from '../game/assets';
@@ -26,7 +26,7 @@ type SearchResult = { symbol: string; name: string; exchange: string | null; typ
 type Company = { symbol: string; name: string };
 
 /** Yahoo Finance company search. Picking a result fills ticker and name; the admin sets the price. */
-function CompanyPicker({ value, onPick }: { value: Company | null; onPick: (company: Company | null) => void }) {
+function CompanyPicker({ value, onPick, locked = false }: { value: Company | null; onPick: (company: Company | null) => void; locked?: boolean }) {
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -66,9 +66,13 @@ function CompanyPicker({ value, onPick }: { value: Company | null; onPick: (comp
           <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono font-semibold text-primary">{value.symbol}</span>{' '}
           <span className="font-medium">{value.name}</span>
         </div>
-        <button type="button" className={linkButton} onClick={() => onPick(null)}>
-          Cambiar
-        </button>
+        {locked ? (
+          <span className="text-xs text-ink/50">No se puede cambiar: la ronda ya se abrió</span>
+        ) : (
+          <button type="button" className={linkButton} onClick={() => onPick(null)}>
+            Cambiar
+          </button>
+        )}
       </div>
     );
   }
@@ -110,10 +114,25 @@ function CompanyPicker({ value, onPick }: { value: Company | null; onPick: (comp
   );
 }
 
-function NewsForm({ round, game, reload, onDone }: { round: number; game: GameView; reload: () => Promise<void>; onDone: () => void }) {
-  const empty = { company: '', price: '', title: '', body: '' };
+/** Creates an event, or edits `initial`. With `lockCompany` the company cannot change (round already opened). */
+function NewsForm({
+  round,
+  game,
+  reload,
+  onDone,
+  initial,
+  lockCompany = false,
+}: {
+  round: number;
+  game: GameView;
+  reload: () => Promise<void>;
+  onDone: () => void;
+  initial?: News;
+  lockCompany?: boolean;
+}) {
+  const empty = { company: initial?.company ?? '', price: '', title: initial?.title ?? '', body: initial?.body ?? '' };
   const [form, setForm] = useState(empty);
-  const [company, setCompany] = useState<Company | null>(null);
+  const [company, setCompany] = useState<Company | null>(initial ? { symbol: initial.ticker, name: initial.company } : null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -131,7 +150,10 @@ function NewsForm({ round, game, reload, onDone }: { round: number; game: GameVi
       return;
     }
     setBusy(true);
-    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ticker: company.symbol, ...form, price: form.price || undefined });
+    const payload = { round, ticker: company.symbol, ...form, price: form.price || undefined };
+    const message = initial
+      ? await mutate(reload, `/api/admin/news/${initial.id}`, 'PATCH', payload)
+      : await mutate(reload, '/api/admin/news', 'POST', payload);
     setError(message);
     setBusy(false);
     if (!message) onDone();
@@ -139,9 +161,9 @@ function NewsForm({ round, game, reload, onDone }: { round: number; game: GameVi
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-dashed border-sky bg-accent-soft/40 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Nuevo evento</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">{initial ? 'Editar evento' : 'Nuevo evento'}</p>
       <Field label="Empresa (Yahoo Finance)">
-        <CompanyPicker value={company} onPick={pickCompany} />
+        <CompanyPicker value={company} onPick={pickCompany} locked={lockCompany} />
       </Field>
       {company && (
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
@@ -319,6 +341,7 @@ function RoundPanel({ round, game, reload }: { round: Round; game: GameView; rel
   const news = game.news.filter((n) => n.round_number === round.number);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const previousClosed = round.number === 1 || game.rounds.find((r) => r.number === round.number - 1)?.status === 'closed';
   const missing = tradableTickers(game.news, round.number).filter((t) => game.assets[t]?.startPrice == null);
   const hasNews = news.length >= MIN_NEWS_PER_ROUND;
@@ -348,7 +371,27 @@ function RoundPanel({ round, game, reload }: { round: Round; game: GameView; rel
       }
     >
       {news.length ? (
-        <NewsList news={news} game={game} onDelete={round.status === 'pending' ? removeNews : undefined} />
+        <NewsList
+          news={news}
+          game={game}
+          onEdit={(id) => {
+            setAdding(false);
+            setEditingId(id);
+          }}
+          onDelete={round.status === 'pending' ? removeNews : undefined}
+          editor={(item) =>
+            item.id === editingId ? (
+              <NewsForm
+                round={round.number}
+                game={game}
+                reload={reload}
+                initial={item}
+                lockCompany={round.status !== 'pending'}
+                onDone={() => setEditingId(null)}
+              />
+            ) : null
+          }
+        />
       ) : (
         <Empty>Sin eventos todavía.</Empty>
       )}
@@ -356,7 +399,7 @@ function RoundPanel({ round, game, reload }: { round: Round; game: GameView; rel
         (adding ? (
           <NewsForm round={round.number} game={game} reload={reload} onDone={() => setAdding(false)} />
         ) : (
-          <button type="button" className={secondaryButton} onClick={() => setAdding(true)}>
+          <button type="button" className={secondaryButton} onClick={() => { setEditingId(null); setAdding(true); }}>
             + Agregar evento
           </button>
         ))}

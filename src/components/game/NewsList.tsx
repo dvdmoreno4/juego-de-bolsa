@@ -1,14 +1,38 @@
 import { Newspaper } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { News } from '../../lib/game';
 import type { GameView } from '../../lib/types';
 import { SignedPercent } from '../ui';
 import { assetPrice } from './assets';
 
-/** News cards with the asset's game price. Once the round is closed, each card shows how much its asset moved. */
-export function NewsList({ news, game, onDelete }: { news: News[]; game: GameView; onDelete?: (id: number) => void }) {
+/**
+ * News cards with the asset's game price. Once the round is closed, each card shows how much its asset moved.
+ * Admin only: `onEdit` / `onDelete` add buttons, and `editor` replaces a card with its edit form.
+ */
+export function NewsList({
+  news,
+  game,
+  onEdit,
+  onDelete,
+  editor,
+}: {
+  news: News[];
+  game: GameView;
+  onEdit?: (id: number) => void;
+  onDelete?: (id: number) => void;
+  editor?: (item: News) => ReactNode;
+}) {
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {news.map((item) => {
+        const editing = editor?.(item);
+        if (editing) {
+          return (
+            <li key={item.id} className="md:col-span-2">
+              {editing}
+            </li>
+          );
+        }
         const move = game.moves.find((m) => m.round_number === item.round_number && m.ticker === item.ticker);
         const price = assetPrice(item.ticker, game);
         return (
@@ -28,10 +52,19 @@ export function NewsList({ news, game, onDelete }: { news: News[]; game: GameVie
             </div>
             <p className="font-semibold leading-snug">{item.title}</p>
             {item.body && <p className="text-sm text-ink/70 whitespace-pre-line">{item.body}</p>}
-            {onDelete && (
-              <button type="button" className="text-xs font-medium text-danger hover:underline" onClick={() => onDelete(item.id)}>
-                Borrar evento
-              </button>
+            {(onEdit || onDelete) && (
+              <div className="flex gap-4">
+                {onEdit && (
+                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => onEdit(item.id)}>
+                    Editar evento
+                  </button>
+                )}
+                {onDelete && (
+                  <button type="button" className="text-xs font-medium text-danger hover:underline" onClick={() => onDelete(item.id)}>
+                    Borrar evento
+                  </button>
+                )}
+              </div>
             )}
           </li>
         );

@@ -1,26 +1,10 @@
-// Server only: Yahoo Finance access through yahoo-finance2.
+// Server only: Yahoo Finance company search through yahoo-finance2. Used for tickers and names only;
+// prices are set by the admin.
 import YahooFinance from 'yahoo-finance2';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
-export type MarketQuote = { symbol: string; name: string; price: number; currency: string | null };
 export type MarketSearchResult = { symbol: string; name: string; exchange: string | null; type: string };
-
-export async function getQuote(symbol: string): Promise<MarketQuote | null> {
-  try {
-    const quote = await yahooFinance.quote(symbol);
-    if (!quote || quote.regularMarketPrice == null) return null;
-    return {
-      symbol: quote.symbol,
-      name: quote.longName ?? quote.shortName ?? quote.symbol,
-      price: quote.regularMarketPrice,
-      currency: quote.currency ?? null,
-    };
-  } catch (error) {
-    console.error(`Yahoo quote failed for ${symbol}:`, error);
-    return null;
-  }
-}
 
 type RawSearchQuote = {
   symbol?: string;

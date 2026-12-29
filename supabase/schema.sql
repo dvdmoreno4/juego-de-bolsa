@@ -59,8 +59,8 @@ create table if not exists decisions (
   unique (player_id, round_number, ticker)
 );
 
--- Real Yahoo Finance price of each asset when it entered the game (taken when its round opens).
--- Game prices in dollars = start_price x the admin's % moves. Cleared by "Reiniciar juego".
+-- Purchase price of each asset, set by the admin. Game price in dollars = start_price x the admin's
+-- % moves of each closed round. Returns are % based, so the price only changes the dollars shown.
 create table if not exists asset_prices (
   ticker text primary key,
   name text not null,

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../../lib/apiClient';
-import { INVERSE_TICKER, NEWS_PER_ROUND, tickersToPrice, type Round } from '../../lib/game';
+import { FIXED_ASSETS, INVERSE_TICKER, MIN_NEWS_PER_ROUND, tickersToPrice, tradableTickers, type Round } from '../../lib/game';
 import type { GameView } from '../../lib/types';
 import { mutate, useGame } from '../../lib/useGame';
 import { assetName, assetPrice } from '../game/assets';
@@ -23,10 +23,10 @@ import {
 const ADMIN_PATH = '/api/admin/game';
 
 type SearchResult = { symbol: string; name: string; exchange: string | null; type: string };
-type Quote = { symbol: string; name: string; price: number; currency: string | null };
+type Company = { symbol: string; name: string };
 
-/** Yahoo Finance company search. Picking a result fills ticker, name and current price. */
-function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote: Quote | null) => void }) {
+/** Yahoo Finance company search. Picking a result fills ticker and name; the admin sets the price. */
+function CompanyPicker({ value, onPick }: { value: Company | null; onPick: (company: Company | null) => void }) {
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -53,15 +53,10 @@ function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote:
     return () => clearTimeout(timer);
   }, [term, value]);
 
-  async function pick(symbol: string) {
+  function pick(result: SearchResult) {
     setError('');
-    try {
-      const { quote } = await api<{ quote: Quote }>(`/api/market/quote?symbol=${encodeURIComponent(symbol)}`);
-      onPick(quote);
-      setResults([]);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    setResults([]);
+    onPick({ symbol: result.symbol, name: result.name });
   }
 
   if (value) {
@@ -69,10 +64,7 @@ function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote:
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky bg-surface px-3 py-2">
         <div className="text-sm">
           <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono font-semibold text-primary">{value.symbol}</span>{' '}
-          <span className="font-medium">{value.name}</span>{' '}
-          <span className="tabular-nums text-ink/70">
-            · {money(value.price)} {value.currency && value.currency !== 'USD' ? value.currency : ''}
-          </span>
+          <span className="font-medium">{value.name}</span>
         </div>
         <button type="button" className={linkButton} onClick={() => onPick(null)}>
           Cambiar
@@ -90,8 +82,7 @@ function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote:
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (results[0]) void pick(results[0].symbol);
-            else if (term.trim()) void pick(term.trim());
+            if (results[0]) pick(results[0]);
           }
         }}
         placeholder="Busca por nombre o ticker: Apple, AAPL..."
@@ -103,7 +94,7 @@ function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote:
         <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-border bg-surface shadow-lg">
           {results.map((r) => (
             <li key={r.symbol}>
-              <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-accent-soft" onClick={() => pick(r.symbol)}>
+              <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-accent-soft" onClick={() => pick(r)}>
                 <span className="w-20 shrink-0 font-mono font-semibold text-primary">{r.symbol}</span>
                 <span className="flex-1 truncate">{r.name}</span>
                 <span className="shrink-0 text-xs text-ink/50">
@@ -119,46 +110,60 @@ function CompanyPicker({ value, onPick }: { value: Quote | null; onPick: (quote:
   );
 }
 
-function NewsForm({ round, reload }: { round: number; reload: () => Promise<void> }) {
-  const empty = { company: '', title: '', body: '' };
+function NewsForm({ round, game, reload, onDone }: { round: number; game: GameView; reload: () => Promise<void>; onDone: () => void }) {
+  const empty = { company: '', price: '', title: '', body: '' };
   const [form, setForm] = useState(empty);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof empty) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const currentPrice = company ? game.assets[company.symbol]?.startPrice ?? null : null;
 
-  function pickCompany(next: Quote | null) {
-    setQuote(next);
+  function pickCompany(next: Company | null) {
+    setCompany(next);
     setForm((f) => ({ ...f, company: next?.name ?? '' }));
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!quote) {
+    if (!company) {
       setError('Elige la empresa en el buscador de Yahoo Finance');
       return;
     }
     setBusy(true);
-    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ticker: quote.symbol, ...form });
+    const message = await mutate(reload, '/api/admin/news', 'POST', { round, ticker: company.symbol, ...form, price: form.price || undefined });
     setError(message);
-    if (!message) {
-      setForm(empty);
-      setQuote(null);
-    }
     setBusy(false);
+    if (!message) onDone();
   }
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-dashed border-sky bg-accent-soft/40 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Nueva noticia</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Nuevo evento</p>
       <Field label="Empresa (Yahoo Finance)">
-        <CompanyPicker value={quote} onPick={pickCompany} />
+        <CompanyPicker value={company} onPick={pickCompany} />
       </Field>
-      {quote && (
-        <Field label="Nombre a mostrar">
-          <input className={inputClass} value={form.company} onChange={set('company')} maxLength={120} required />
-        </Field>
+      {company && (
+        <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+          <Field label="Nombre a mostrar">
+            <input className={inputClass} value={form.company} onChange={set('company')} maxLength={120} required />
+          </Field>
+          <Field label="Precio de compra (USD)">
+            <input
+              className={inputClass}
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              value={form.price}
+              onChange={set('price')}
+              placeholder={currentPrice !== null ? `Actual ${money(currentPrice)}` : 'ej. 150'}
+              required={currentPrice === null}
+            />
+          </Field>
+        </div>
       )}
+      {currentPrice !== null && <p className="text-xs text-ink/60">{company?.symbol} ya tiene precio en el juego. Déjalo vacío para mantenerlo.</p>}
       <Field label="Titular">
         <input className={inputClass} value={form.title} onChange={set('title')} maxLength={200} required />
       </Field>
@@ -166,9 +171,14 @@ function NewsForm({ round, reload }: { round: number; reload: () => Promise<void
         <textarea className={inputClass} rows={3} value={form.body} onChange={set('body')} maxLength={2000} />
       </Field>
       {error && <Alert>{error}</Alert>}
-      <button type="submit" className={primaryButton} disabled={busy}>
-        {busy ? 'Guardando...' : 'Agregar noticia'}
-      </button>
+      <div className="flex gap-2">
+        <button type="submit" className={primaryButton} disabled={busy}>
+          {busy ? 'Guardando...' : 'Guardar evento'}
+        </button>
+        <button type="button" className={secondaryButton} onClick={onDone} disabled={busy}>
+          Cancelar
+        </button>
+      </div>
     </form>
   );
 }
@@ -228,11 +238,77 @@ function CloseForm({ round, game, reload }: { round: Round; game: GameView; relo
   );
 }
 
+function PriceRow({ ticker, game, reload }: { ticker: string; game: GameView; reload: () => Promise<void> }) {
+  const asset = game.assets[ticker];
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const message = await mutate(reload, '/api/admin/assets', 'POST', { ticker, price: value });
+    setError(message);
+    if (!message) setValue('');
+    setBusy(false);
+  }
+
+  return (
+    <li className="py-2">
+      <form onSubmit={save} className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="w-16 font-mono font-semibold text-primary">{ticker}</span>
+        <span className="min-w-40 flex-1 text-ink/70">{asset?.name ?? ticker}</span>
+        <span className={asset?.startPrice == null ? 'text-danger' : 'tabular-nums'}>
+          {asset?.startPrice == null ? 'Sin precio' : `Compra ${money(asset.startPrice)}`}
+          {asset?.price != null && asset.price !== asset.startPrice && <span className="text-ink/50"> · ahora {money(asset.price)}</span>}
+        </span>
+        <input
+          className={`${inputClass} w-32`}
+          type="number"
+          min="0.01"
+          step="0.01"
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Nuevo precio"
+          aria-label={`Precio de compra de ${ticker}`}
+          required
+        />
+        <button type="submit" className={secondaryButton} disabled={busy}>
+          Guardar
+        </button>
+      </form>
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+    </li>
+  );
+}
+
+/** Purchase prices of the wildcard ETFs and of every news ticker. */
+function PricesPanel({ game, reload }: { game: GameView; reload: () => Promise<void> }) {
+  const tickers = [...FIXED_ASSETS.map((a) => a.ticker as string), ...new Set(game.news.map((n) => n.ticker))];
+  return (
+    <Card title="Precios de compra">
+      <p className="text-xs text-ink/60">
+        Precio inicial de cada activo en el juego. SPY, GLD y SH se necesitan antes de abrir la ronda 1. Las ganancias y pérdidas salen del % que pones al cerrar cada
+        ronda, así que cambiar un precio solo cambia los dólares que se muestran.
+      </p>
+      <ul className="divide-y divide-border/60">
+        {[...new Set(tickers)].map((ticker) => (
+          <PriceRow key={ticker} ticker={ticker} game={game} reload={reload} />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function RoundPanel({ round, game, reload }: { round: Round; game: GameView; reload: () => Promise<void> }) {
   const news = game.news.filter((n) => n.round_number === round.number);
   const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
   const previousClosed = round.number === 1 || game.rounds.find((r) => r.number === round.number - 1)?.status === 'closed';
-  const canOpen = round.status === 'pending' && previousClosed && news.length === NEWS_PER_ROUND && !game.rounds.some((r) => r.status === 'open');
+  const missing = tradableTickers(game.news, round.number).filter((t) => game.assets[t]?.startPrice == null);
+  const hasNews = news.length >= MIN_NEWS_PER_ROUND;
+  const canOpen = round.status === 'pending' && previousClosed && hasNews && !missing.length && !game.rounds.some((r) => r.status === 'open');
   const decisions = game.players.reduce((sum, p) => sum + p.decisions.filter((d) => d.round_number === round.number).length, 0);
 
   async function open() {
@@ -260,10 +336,20 @@ function RoundPanel({ round, game, reload }: { round: Round; game: GameView; rel
       {news.length ? (
         <NewsList news={news} game={game} onDelete={round.status === 'pending' ? removeNews : undefined} />
       ) : (
-        <Empty>Sin noticias todavía.</Empty>
+        <Empty>Sin eventos todavía.</Empty>
       )}
-      {round.status === 'pending' && news.length < NEWS_PER_ROUND && <NewsForm round={round.number} reload={reload} />}
-      {round.status === 'pending' && !canOpen && news.length === NEWS_PER_ROUND && (
+      {round.status === 'pending' &&
+        (adding ? (
+          <NewsForm round={round.number} game={game} reload={reload} onDone={() => setAdding(false)} />
+        ) : (
+          <button type="button" className={secondaryButton} onClick={() => setAdding(true)}>
+            + Agregar evento
+          </button>
+        ))}
+      {round.status === 'pending' && hasNews && missing.length > 0 && (
+        <p className="text-xs text-danger">Falta el precio de compra de {missing.join(', ')}. Ponlo en "Precios de compra".</p>
+      )}
+      {round.status === 'pending' && !canOpen && hasNews && !missing.length && (
         <p className="text-xs text-ink/60">Se podrá abrir cuando la ronda anterior esté cerrada.</p>
       )}
       {round.status === 'open' && <CloseForm round={round} game={game} reload={reload} />}
@@ -303,6 +389,8 @@ export function AdminGame() {
   return (
     <div className="space-y-6">
       {(error || actionError) && <Alert>{actionError || error}</Alert>}
+
+      <PricesPanel game={game} reload={reload} />
 
       <div className="space-y-4">
         {game.rounds.map((round) => (

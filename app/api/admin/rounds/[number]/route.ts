@@ -1,6 +1,6 @@
 import { adminRoute, ApiError, check, db, jsonBody, parseId, parseNumber } from '@/src/lib/api';
-import { NEWS_PER_ROUND, ROUNDS, tickersToPrice, tradableTickers } from '@/src/lib/game';
-import { captureStartPrices, loadGame } from '@/src/lib/gameData';
+import { MIN_NEWS_PER_ROUND, ROUNDS, tickersToPrice, tradableTickers } from '@/src/lib/game';
+import { loadGame, missingPrices } from '@/src/lib/gameData';
 
 type Context = { params: Promise<{ number: string }> };
 
@@ -23,9 +23,9 @@ export const POST = adminRoute<Context>(async (req, { params }) => {
       throw new ApiError(409, `Primero cierra la ronda ${number - 1}`);
     }
     const count = data.news.filter((n) => n.round_number === number).length;
-    if (count !== NEWS_PER_ROUND) throw new ApiError(409, `La ronda ${number} necesita ${NEWS_PER_ROUND} noticias (tiene ${count})`);
-    // Real Yahoo price of this round's assets (and SPY, GLD, SH on round 1) becomes their start price.
-    await captureStartPrices(data, tradableTickers(data.news, number));
+    if (count < MIN_NEWS_PER_ROUND) throw new ApiError(409, `La ronda ${number} necesita al menos ${MIN_NEWS_PER_ROUND} evento`);
+    const missing = missingPrices(data, tradableTickers(data.news, number));
+    if (missing.length) throw new ApiError(409, `Falta el precio de compra de ${missing.join(', ')}`);
     check(await db().from('rounds').update({ status: 'open', opened_at: new Date().toISOString() }).eq('number', number).eq('status', 'pending'));
     return;
   }

@@ -1,6 +1,5 @@
 import { ApiError, check, db, unwrap } from './api';
 import { computePortfolio, FIXED_ASSETS, PriceBook, START_PRICE, type Decision, type News, type PriceMove, type Round } from './game';
-import { getQuote } from './market';
 import type { Advisor, AssetPrice, GameView } from './types';
 
 export type GameData = {
@@ -44,16 +43,16 @@ export const openRound = (data: GameData) => data.rounds.find((r) => r.status ==
 
 export const priceBook = (data: GameData) => new PriceBook(data.rounds, data.moves);
 
-/** Stores the current Yahoo price of every ticker that has none yet. Throws if Yahoo cannot price one. */
-export async function captureStartPrices(data: GameData, tickers: string[]) {
+/** Tickers among `tickers` that have no purchase price set by the admin. */
+export function missingPrices(data: GameData, tickers: string[]): string[] {
   const known = new Set(data.assetPrices.map((a) => a.ticker));
-  const missing = [...new Set(tickers)].filter((t) => !known.has(t));
-  if (!missing.length) return;
-  const quotes = await Promise.all(missing.map(async (ticker) => [ticker, await getQuote(ticker)] as const));
-  const failed = quotes.filter(([, quote]) => !quote).map(([ticker]) => ticker);
-  if (failed.length) throw new ApiError(502, `Yahoo Finance no devolvió precio para ${failed.join(', ')}. Intenta de nuevo.`);
-  const rows = quotes.map(([ticker, quote]) => ({ ticker, name: quote!.name, start_price: quote!.price, currency: quote!.currency }));
-  check(await db().from('asset_prices').upsert(rows, { onConflict: 'ticker', ignoreDuplicates: true }));
+  return [...new Set(tickers)].filter((t) => !known.has(t));
+}
+
+/** Sets (or changes) the purchase price of an asset. Returns are % based, so changing it never alters results. */
+export async function savePrice(ticker: string, name: string, price: number) {
+  if (!Number.isFinite(price) || price <= 0) throw new ApiError(400, `El precio de ${ticker} debe ser mayor que 0`);
+  check(await db().from('asset_prices').upsert({ ticker, name, start_price: price }, { onConflict: 'ticker' }));
 }
 
 export function toView(data: GameData, { admin }: { admin: boolean }): GameView {

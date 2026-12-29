@@ -14,14 +14,14 @@ Pruebas del motor del juego: `npm test`.
 ## Cómo se juega
 
 - Cada asesor registra su nombre y sus personas en la pestaña Juego. Cada persona empieza con 10,000 USD.
-- El juego tiene 5 rondas, cada una con 2 noticias que carga el administrador. Las noticias de una ronda solo se ven cuando el administrador la abre.
+- El juego tiene 5 rondas. En cada una el administrador agrega los eventos o noticias que quiera (al menos 1). Los eventos de una ronda solo se ven cuando el administrador la abre.
 - Con la ronda abierta, el asesor registra por cada persona una decisión por activo: Comprar, Vender, Mantener o No hacer nada, con el monto en dólares.
 - Se pueden operar las empresas de las noticias de la ronda y de rondas anteriores, más los comodines SPY, GLD y SH (inverso del SPY).
 - Vender sin tener acciones abre una venta en corto: gana si el precio baja. El monto se aparta del efectivo como garantía.
 - Vender una compra (o comprar de vuelta una venta en corto) cierra toda la posición y congela su rendimiento.
-- El administrador busca la empresa de cada noticia en Yahoo Finance: el ticker, el nombre y el precio actual vienen de ahí.
-- Al abrir una ronda se guarda el precio real de Yahoo de sus activos (y de SPY, GLD y SH en la ronda 1) como precio inicial.
-- Al cerrar la ronda, el administrador escribe cuánto se movió cada activo en %. El precio en el juego es el precio inicial con esos movimientos. SH se mueve al contrario de SPY.
+- El administrador busca la empresa de cada noticia en Yahoo Finance: el ticker y el nombre vienen de ahí.
+- El administrador fija el precio de compra de cada activo (al cargar la noticia; SPY, GLD y SH en "Precios de compra"). Una ronda no se abre si a uno de sus activos le falta precio.
+- Al cerrar la ronda, el administrador escribe cuánto se movió cada activo en %. El precio en el juego es el precio de compra con esos movimientos. SH se mueve al contrario de SPY.
 - Las decisiones de una ronda se ejecutan al precio que dejó la ronda anterior. El motor está en `src/lib/game.ts`.
 
 ## Acceso

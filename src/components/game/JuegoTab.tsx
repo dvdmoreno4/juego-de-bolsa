@@ -38,7 +38,7 @@ function NameForm({ label, placeholder, button, onSubmit }: { label: string; pla
   );
 }
 
-/** Assets with a Yahoo start price: start price, game price now and change so far. */
+/** Assets with a purchase price: purchase price, game price now and change so far. */
 function PricesCard({ game }: { game: GameView }) {
   const rows = Object.entries(game.assets).filter(([, a]) => a.startPrice !== null);
   if (!rows.length) return null;
@@ -49,7 +49,7 @@ function PricesCard({ game }: { game: GameView }) {
           <>
             <Th>Activo</Th>
             <Th>Nombre</Th>
-            <Th right>Precio inicial (Yahoo)</Th>
+            <Th right>Precio de compra</Th>
             <Th right>Precio en el juego</Th>
             <Th right>Cambio</Th>
           </>
@@ -69,7 +69,7 @@ function PricesCard({ game }: { game: GameView }) {
           </tr>
         ))}
       </Table>
-      <p className="text-xs text-ink/50">El precio inicial es el de Yahoo Finance al abrir la ronda en que el activo entró al juego. Después se mueve con el % que pone el administrador al cerrar cada ronda.</p>
+      <p className="text-xs text-ink/50">El administrador fija el precio de compra y, al cerrar cada ronda, el % de ganancia o pérdida de cada activo.</p>
     </Card>
   );
 }
@@ -113,7 +113,7 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
         ))}
       </div>
 
-      <Card title={round ? `Ronda ${round.number}: noticias` : 'Noticias'}>
+      <Card title={round ? `Ronda ${round.number}: eventos` : 'Eventos'}>
         {round ? (
           <NewsList news={roundNews} game={game} />
         ) : (
@@ -163,7 +163,7 @@ export function JuegoTab({ game, reload }: { game: GameView; reload: () => Promi
       )}
 
       {pastNews.length > 0 && (
-        <Card title="Noticias de rondas anteriores">
+        <Card title="Eventos de rondas anteriores">
           <NewsList news={pastNews} game={game} />
         </Card>
       )}

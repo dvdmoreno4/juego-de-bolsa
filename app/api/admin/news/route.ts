@@ -1,7 +1,6 @@
-import { adminRoute, ApiError, db, jsonBody, parseId, parseText, unwrap } from '@/src/lib/api';
-import { FIXED_ASSETS, NEWS_PER_ROUND, normalizeTicker, ROUNDS } from '@/src/lib/game';
-import { loadGame } from '@/src/lib/gameData';
-import { getQuote } from '@/src/lib/market';
+import { adminRoute, ApiError, db, jsonBody, parseId, parseNumber, parseText, unwrap } from '@/src/lib/api';
+import { FIXED_ASSETS, normalizeTicker, ROUNDS } from '@/src/lib/game';
+import { loadGame, savePrice } from '@/src/lib/gameData';
 
 export const POST = adminRoute(async (req) => {
   const body = await jsonBody(req);
@@ -16,14 +15,15 @@ export const POST = adminRoute(async (req) => {
   const data = await loadGame();
   const round = data.rounds.find((r) => r.number === roundNumber);
   if (round?.status !== 'pending') throw new ApiError(409, 'Solo se agregan noticias a rondas que no se han abierto');
-  if (data.news.filter((n) => n.round_number === roundNumber).length >= NEWS_PER_ROUND) {
-    throw new ApiError(409, `La ronda ${roundNumber} ya tiene ${NEWS_PER_ROUND} noticias`);
-  }
 
-  // The ticker must exist on Yahoo Finance: its real price becomes the start price when the round opens.
-  const quote = await getQuote(ticker);
-  if (!quote) throw new ApiError(400, `Yahoo Finance no encontró el ticker ${ticker}`);
-  const company = typeof body.company === 'string' && body.company.trim() ? parseText(body.company, 'La empresa', 120) : quote.name;
+  const company = parseText(body.company, 'La empresa', 120);
+
+  // Purchase price set by the admin. Required the first time the ticker enters the game;
+  // a ticker repeated in a later round keeps its price unless a new one is given.
+  const hasPrice = data.assetPrices.some((a) => a.ticker === ticker);
+  const priceGiven = body.price !== undefined && body.price !== null && body.price !== '';
+  if (!hasPrice && !priceGiven) throw new ApiError(400, `Indica el precio de compra de ${ticker}`);
+  if (priceGiven) await savePrice(ticker, company, parseNumber(body.price, 'El precio de compra'));
 
   const news = unwrap(
     await db()

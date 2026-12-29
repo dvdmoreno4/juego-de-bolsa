@@ -5,7 +5,8 @@
 // the rounds closed before r. The inverse ETF always moves opposite to SPY.
 
 export const ROUNDS = 5;
-export const NEWS_PER_ROUND = 2;
+/** A round needs at least this many news items (events) to open. There is no maximum. */
+export const MIN_NEWS_PER_ROUND = 1;
 export const INITIAL_CASH = 10_000;
 export const START_PRICE = 100;
 

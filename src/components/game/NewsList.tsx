@@ -30,7 +30,7 @@ export function NewsList({ news, game, onDelete }: { news: News[]; game: GameVie
             {item.body && <p className="text-sm text-ink/70 whitespace-pre-line">{item.body}</p>}
             {onDelete && (
               <button type="button" className="text-xs font-medium text-danger hover:underline" onClick={() => onDelete(item.id)}>
-                Borrar noticia
+                Borrar evento
               </button>
             )}
           </li>

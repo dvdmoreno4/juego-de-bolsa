@@ -1,11 +1,14 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import logo from '@/Logo.png';
+import { AdminTab } from './components/admin/AdminTab';
 import { cn } from './lib/cn';
 
+// Juego and Ranking are open to advisors (asesores) without a password. Administrador asks for one.
 const TABS = [
   { key: 'juego', label: 'Juego' },
   { key: 'ranking', label: 'Ranking' },
+  { key: 'admin', label: 'Administrador' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -39,7 +42,11 @@ export default function App() {
         </nav>
       </div>
       <main className="flex-1 px-4 sm:px-8 py-8">
-        <p className="text-ink/60 text-sm">Sección {TABS.find((t) => t.key === activeTab)?.label}: pendiente.</p>
+        {activeTab === 'admin' ? (
+          <AdminTab />
+        ) : (
+          <p className="text-ink/60 text-sm">Sección {TABS.find((t) => t.key === activeTab)?.label}: pendiente.</p>
+        )}
       </main>
     </div>
   );

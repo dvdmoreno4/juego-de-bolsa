@@ -53,6 +53,11 @@ type DbResult<T> = { data: T | null; error: { message: string; code?: string } |
 export function check({ error }: { error: { message: string; code?: string } | null }, conflictMessage?: string) {
   if (!error) return;
   if (error.code === '23505' && conflictMessage) throw new ApiError(409, conflictMessage);
+  // Missing table or privileges: the database is behind supabase/schema.sql.
+  if (error.code === 'PGRST205' || error.code === '42P01' || error.code === '42501') {
+    console.error(error.message);
+    throw new ApiError(503, 'La base de datos no está actualizada: ejecuta supabase/schema.sql en el SQL Editor de Supabase');
+  }
   console.error(error.message);
   throw new ApiError(500, 'Error de base de datos');
 }
